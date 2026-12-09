@@ -1,5 +1,5 @@
 # Daily import of your best scores from fervidex.net (db/iidx/fervidex/sync.mjs).
-# Runs every day at 2am New York time, or any time from Actions > IIDX Fervidex sync > Run workflow.
+# Runs every day around 2am New York time, or any time from Actions > IIDX Fervidex sync > Run workflow.
 #
 # Needs these repository secrets (Settings > Secrets and variables > Actions):
 #   FERVIDEX_USERNAME, FERVIDEX_PASSWORD        fervidex.net login
@@ -9,10 +9,12 @@ name: IIDX Fervidex sync
 
 on:
   schedule:
-    # Cron is UTC only: 06:00 UTC is 2am EDT, 07:00 UTC is 2am EST. The
-    # first step skips whichever one isn't 2am that day.
-    - cron: '0 6 * * *'
-    - cron: '0 7 * * *'
+    # Cron is UTC only: 06:17 UTC is 2:17am EDT, 07:17 UTC is 2:17am EST. The
+    # first step skips whichever one isn't that day's New York morning. Minute 17, not :00:
+    # GitHub delays scheduled runs most at the top of the hour (runs started up to
+    # ~12 hours late in Nov/Dec 2026).
+    - cron: '17 6 * * *'
+    - cron: '17 7 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -39,8 +41,8 @@ jobs:
           # Decided by the UTC offset, not the clock, so a late-starting run still goes.
           offset=$(TZ=America/New_York date +%z)
           if [ -z "$SCHEDULE" ] \
-            || { [ "$offset" = "-0400" ] && [ "$SCHEDULE" = "0 6 * * *" ]; } \
-            || { [ "$offset" = "-0500" ] && [ "$SCHEDULE" = "0 7 * * *" ]; }; then
+            || { [ "$offset" = "-0400" ] && [ "$SCHEDULE" = "17 6 * * *" ]; } \
+            || { [ "$offset" = "-0500" ] && [ "$SCHEDULE" = "17 7 * * *" ]; }; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Not 2am in New York for this run ($offset); skipping."
