@@ -175,6 +175,11 @@ settles songs that share a title). Unmatched titles are listed in
 `daken-export/unmatched.csv`. Plays with no lamp, battle plays and EX scores
 above the chart's maximum are skipped.
 
+To keep your owner password off the PC, create a second login that can only
+write scores with
+[`0013_uploader_login.sql`](db/iidx/migrations/0013_uploader_login.sql) and use
+its email and password for `IIDX_OWNER_EMAIL` / `IIDX_OWNER_PASSWORD` here.
+
 Needs Node 22.13 or newer and the same `.env` values as the fervidex sync
 (`PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_ANON_KEY`, `IIDX_OWNER_EMAIL`,
 `IIDX_OWNER_PASSWORD`):
