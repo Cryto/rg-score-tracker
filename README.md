@@ -162,6 +162,31 @@ To run it locally, put the same names in `.env`, run
 `npx playwright install chromium` once, then
 `node --env-file=.env db/iidx/fervidex/sync.mjs --dry-run`.
 
+### Daken watcher (IIDX)
+
+[`db/iidx/daken/watch.mjs`](db/iidx/daken/watch.mjs) runs on the PC that runs
+[inf_daken_counter](https://github.com/dj-kata/inf_daken_counter_obsw) (v3). It
+reads daken's `daken_counter.db` read-only and sends plays to your IIDX scores
+as they are recorded, signed in as the owner. The first run imports the best of
+each chart from the existing history; after that every new play is sent on its
+own, so each one also lands in the chart's score history. Daken has no song ID,
+so charts are matched by title, play style and difficulty (the note count
+settles songs that share a title). Unmatched titles are listed in
+`daken-export/unmatched.csv`. Plays with no lamp, battle plays and EX scores
+above the chart's maximum are skipped.
+
+Needs Node 22.13 or newer and the same `.env` values as the fervidex sync
+(`PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_ANON_KEY`, `IIDX_OWNER_EMAIL`,
+`IIDX_OWNER_PASSWORD`):
+
+```sh
+node --env-file=.env db/iidx/daken/watch.mjs --dry-run --once   # report only
+node --env-file=.env db/iidx/daken/watch.mjs                    # watch
+```
+
+Options: `--db <path>` (default `C:\DakenCounter\daken_counter.db`),
+`--interval <sec>`, `--backfill` (import the whole history again), `--out <dir>`.
+
 ## 📚 Song data
 
 Songs and charts are curated data: the public can read them, but only the
