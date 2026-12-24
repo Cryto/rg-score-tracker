@@ -22,6 +22,9 @@ db/iidx/import/*.tsv
 db/iidx/import/*.csv
 db/iidx/import/validation_*.json
 
+# daken watcher output (unmatched titles, saved position)
+daken-export/
+
 # macOS-specific files
 .DS_Store
 
