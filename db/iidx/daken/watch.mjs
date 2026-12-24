@@ -1,13 +1,14 @@
-// Watches inf_daken_counter's local database (daken_counter.db, daken v3) and
-// sends each play to your rg-score-tracker IIDX scores as it is recorded.
-// Run it on the PC that runs daken. Reads the database read-only.
+// Sends the plays recorded by inf_daken_counter (daken v3's daken_counter.db)
+// to your rg-score-tracker IIDX scores, when you run it. Nothing runs on a
+// schedule: it does one pass and exits. Run it on the PC that runs daken; it
+// reads the database read-only.
 //
 // How it works:
-//   * First run (no saved position): reads every play already in the
-//     database, keeps the best of each field per chart, and imports that.
-//   * After that it checks for new plays every few seconds and sends each one
-//     as it appears, in order, so every play is also logged in the chart's
-//     score history (stamped with the time it was synced, i.e. just now).
+//   * First run (no saved position): reads every play in the database, keeps
+//     the best of each field per chart, and imports that.
+//   * Later runs send only the plays recorded since the last run, each on its
+//     own and in order, so every play is also logged in the chart's score
+//     history (stamped with the time of the sync).
 //   * The scores trigger keeps the best of each field, so a worse play never
 //     lowers a score, and an unchanged one changes nothing.
 //   * Daken has no song ID, so charts are matched by title + play style +
@@ -17,21 +18,20 @@
 //     chart's maximum (a screen-reading error would stick forever).
 //
 // Usage (Node 22.13 or newer, from the repo folder):
-//   node --env-file=.env db/iidx/daken/watch.mjs --dry-run --once
+//   node --env-file=.env db/iidx/daken/watch.mjs --dry-run
 //   node --env-file=.env db/iidx/daken/watch.mjs
 //
 // Options:
 //   --db <path>        daken_counter.db (default C:\DakenCounter\daken_counter.db)
 //   --dry-run          Report only: no login, no writes, position not saved.
-//   --once             Do one pass and exit instead of watching.
 //   --backfill         Ignore the saved position and import the whole history
 //                      (best per chart) again.
-//   --interval <sec>   Seconds between checks (default 10).
 //   --out <dir>        Where unmatched.csv and state.json go (default daken-export).
 //
 // Env (.env locally; never commit it):
 //   PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY
-//   IIDX_OWNER_EMAIL, IIDX_OWNER_PASSWORD     your rg-score-tracker login
+//   IIDX_OWNER_EMAIL, IIDX_OWNER_PASSWORD     your rg-score-tracker login (or the
+//                                             score-only login from 0013_uploader_login.sql)
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,9 +47,7 @@ const option = (name) => {
 };
 const dbPath = option('--db') ?? 'C:\\DakenCounter\\daken_counter.db';
 const dryRun = flag('--dry-run');
-const once = flag('--once');
 const forceBackfill = flag('--backfill');
-const intervalMs = Math.max(2, Number(option('--interval') ?? 10)) * 1000;
 const outDir = option('--out') ?? 'daken-export';
 const statePath = join(outDir, 'state.json');
 const unmatchedPath = join(outDir, 'unmatched.csv');
@@ -164,16 +162,16 @@ function classify(plays) {
   return { scores, unmatched, skipped };
 }
 
-let warnedAhead = false;
 async function pass(state) {
   const backfill = !state || state.db !== dbPath;
   let plays = readPlays(backfill ? 0 : state.lastId);
   if (!backfill && !plays.length) {
     // A replaced or reset database restarts its ids below the saved position.
     const newest = readPlays(Math.max(0, state.lastId - 1));
-    if (!newest.length && !warnedAhead) {
-      warnedAhead = true;
+    if (!newest.length) {
       log('Saved position is ahead of the database (was it reset?). Re-run with --backfill to import it again.');
+    } else if (newest.length) {
+      log('Nothing new since the last sync.');
     }
     return state;
   }
@@ -218,24 +216,13 @@ if (!dryRun) await login();
 await loadCatalog();
 
 let state = forceBackfill ? null : loadState();
-log(`${dryRun ? 'Dry run. ' : ''}${once ? 'One pass' : 'Watching'} ${dbPath}${state ? ` from play #${state.lastId}` : ' (first run: importing history)'}.`);
+log(`${dryRun ? 'Dry run. ' : ''}Reading ${dbPath}${state ? ` from play #${state.lastId}` : ' (first run: importing history)'}.`);
 
-async function safePass() {
-  try {
-    state = await pass(state);
-  } catch (err) {
-    log(`Error: ${err.message}${once ? '' : ' (will retry)'}`);
-    if (once) process.exitCode = 1;
-  }
+try {
+  await pass(state);
+} catch (err) {
+  log(`Error: ${err.message}`);
+  process.exitCode = 1;
 }
-
-await safePass();
-if (!once) {
-  let running = false;
-  setInterval(async () => {
-    if (running) return;
-    running = true;
-    await safePass();
-    running = false;
-  }, intervalMs);
-}
+// The Supabase client keeps a token-refresh timer alive; this is a one-shot.
+process.exit(process.exitCode ?? 0);
